@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VectorMind — Semantic Search & RAG</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ── Design Tokens ── */
+    :root {
+      --bg:        #080c10;
+      --surface:   #0e141c;
+      --border:    #1c2730;
+      --accent:    #00e5ff;
+      --accent2:   #7b61ff;
+      --accent3:   #ff6b6b;
+      --text:      #e2eaf4;
+      --muted:     #5a7080;
+      --mono:      'Space Mono', monospace;
+      --sans:      'Syne', sans-serif;
+      --radius:    12px;
+      --glow:      0 0 30px rgba(0,229,255,.18);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Animated grid background ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0;
+      background-image:
+        linear-gradient(rgba(0,229,255,.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+
+    /* ── Gradient orbs ── */
+    .orb {
+      position: fixed; border-radius: 50%;
+      filter: blur(80px); pointer-events: none; z-index: 0;
+    }
+    .orb-1 { width:400px;height:400px;background:rgba(0,229,255,.06);top:-100px;right:-50px; }
+    .orb-2 { width:500px;height:500px;background:rgba(123,97,255,.05);bottom:-150px;left:-100px; }
+
+    /* ── Layout ── */
+    .wrapper { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+
+    /* ── Header ── */
+    header {
+      padding: 32px 0 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo {
+      display: flex; align-items: center; gap: 12px;
+      font-family: var(--sans); font-weight: 800; font-size: 22px; letter-spacing: -.5px;
+    }
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 8px;
+      display: grid; place-items: center;
+      font-size: 18px;
+    }
+    .badge {
+      font-family: var(--mono); font-size: 10px; letter-spacing: 1px;
+      padding: 3px 8px; border-radius: 4px;
+      background: rgba(0,229,255,.1); border: 1px solid rgba(0,229,255,.2);
+      color: var(--accent);
+    }
+    .header-status {
+      display: flex; align-items: center; gap: 8px;
+      font-family: var(--mono); font-size: 12px; color: var(--muted);
+    }
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: #2d3748;
+      transition: background .3s;
+    }
+    .status-dot.online { background: #48bb78; box-shadow: 0 0 6px #48bb78; }
+
+    /* ── Hero ── */
+    .hero { padding: 60px 0 40px; text-align: center; }
+    .hero h1 {
+      font-size: clamp(36px, 6vw, 64px);
+      font-weight: 800; letter-spacing: -2px; line-height: 1.1;
+      background: linear-gradient(135deg, #fff 0%, var(--accent) 60%, var(--accent2) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 16px;
+    }
+    .hero p { color: var(--muted); font-size: 16px; max-width: 500px; margin: 0 auto 40px; }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex; gap: 4px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: calc(var(--radius) + 4px); padding: 4px;
+      width: fit-content; margin: 0 auto 40px;
+    }
+    .tab {
+      padding: 8px 20px; border-radius: var(--radius);
+      border: none; background: transparent;
+      color: var(--muted); font-family: var(--mono); font-size: 12px;
+      cursor: pointer; transition: all .2s; letter-spacing: .5px;
+    }
+    .tab.active {
+      background: rgba(0,229,255,.1); color: var(--accent);
+      border: 1px solid rgba(0,229,255,.25);
+    }
+    .tab:hover:not(.active) { color: var(--text); }
+
+    /* ── Search Box ── */
+    .search-box {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px; margin-bottom: 24px;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .search-box:focus-within {
+      border-color: rgba(0,229,255,.4);
+      box-shadow: var(--glow);
+    }
+    .search-row {
+      display: flex; gap: 12px; align-items: center;
+    }
+    .search-icon { color: var(--muted); font-size: 18px; flex-shrink: 0; }
+    input[type="text"] {
+      flex: 1; background: transparent; border: none; outline: none;
+      color: var(--text); font-family: var(--sans); font-size: 18px;
+      font-weight: 600;
+    }
+    input[type="text"]::placeholder { color: var(--muted); font-weight: 400; }
+
+    .search-meta {
+      display: flex; gap: 16px; margin-top: 16px; padding-top: 16px;
+      border-top: 1px solid var(--border); align-items: center; flex-wrap: wrap;
+    }
+    .meta-item {
+      display: flex; align-items: center; gap: 8px;
+      font-family: var(--mono); font-size: 11px; color: var(--muted);
+    }
+    .meta-item label { white-space: nowrap; }
+    .meta-item input[type="number"], .meta-item select {
+      background: rgba(0,229,255,.05); border: 1px solid var(--border);
+      color: var(--text); border-radius: 6px; padding: 4px 8px;
+      font-family: var(--mono); font-size: 11px; width: 70px;
+      cursor: pointer;
+    }
+    .meta-item select { width: auto; }
+
+    .btn {
+      padding: 10px 24px; border-radius: 8px; border: none;
+      font-family: var(--mono); font-size: 12px; letter-spacing: .5px;
+      cursor: pointer; transition: all .2s; display: flex; align-items: center; gap: 8px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #000; font-weight: 700;
+    }
+    .btn-primary:hover { opacity: .85; transform: translateY(-1px); }
+    .btn-primary:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+    .btn-secondary {
+      background: rgba(255,255,255,.05); border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .btn-secondary:hover { color: var(--text); border-color: rgba(255,255,255,.2); }
+
+    .search-actions { display: flex; gap: 10px; margin-left: auto; }
+
+    /* ── Index Panel ── */
+    .index-panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 24px; margin-bottom: 24px;
+      display: none;
+    }
+    .index-panel.active { display: block; }
+    .index-panel h3 {
+      font-size: 14px; font-weight: 700; margin-bottom: 16px;
+      color: var(--accent); font-family: var(--mono); letter-spacing: 1px;
+    }
+    .panel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .panel-action {
+      background: rgba(255,255,255,.03); border: 1px dashed var(--border);
+      border-radius: 10px; padding: 20px; text-align: center;
+    }
+    .panel-action h4 { font-size: 14px; margin-bottom: 6px; }
+    .panel-action p { font-size: 12px; color: var(--muted); margin-bottom: 16px; font-family: var(--mono); }
+    .sample-count-row { display: flex; gap: 8px; justify-content: center; align-items: center; margin-bottom: 12px; }
+    textarea {
+      width: 100%; background: rgba(0,229,255,.03); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 12px;
+      font-family: var(--mono); font-size: 11px; resize: vertical; min-height: 120px;
+      margin-bottom: 12px; outline: none;
+    }
+    textarea:focus { border-color: rgba(0,229,255,.3); }
+
+    /* ── Stats Bar ── */
+    .stats-bar {
+      display: flex; gap: 24px; padding: 16px 20px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); margin-bottom: 24px; flex-wrap: wrap;
+    }
+    .stat { display: flex; align-items: baseline; gap: 8px; }
+    .stat-val { font-size: 20px; font-weight: 800; color: var(--accent); }
+    .stat-label { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+
+    /* ── Loading ── */
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,.1);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed; bottom: 24px; right: 24px; z-index: 100;
+      padding: 12px 20px; border-radius: 10px;
+      font-family: var(--mono); font-size: 12px;
+      transform: translateY(80px); opacity: 0;
+      transition: all .3s cubic-bezier(.34,1.56,.64,1);
+      pointer-events: none;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.success { background: rgba(72,187,120,.15); border: 1px solid rgba(72,187,120,.3); color: #9ae6b4; }
+    .toast.error   { background: rgba(245,101,101,.15); border: 1px solid rgba(245,101,101,.3); color: #feb2b2; }
+    .toast.info    { background: rgba(0,229,255,.1);    border: 1px solid rgba(0,229,255,.25); color: var(--accent); }
+
+    /* ── RAG Answer ── */
+    .rag-answer {
+      background: linear-gradient(135deg, rgba(0,229,255,.05), rgba(123,97,255,.05));
+      border: 1px solid rgba(0,229,255,.2);
+      border-radius: var(--radius); padding: 24px; margin-bottom: 24px;
+    }
+    .rag-answer-label {
+      display: flex; align-items: center; gap: 10px;
+      font-family: var(--mono); font-size: 11px; color: var(--accent);
+      letter-spacing: 1px; margin-bottom: 14px;
+    }
+    .rag-answer-label::before {
+      content: '◆'; font-size: 8px;
+    }
+    .rag-text {
+      font-size: 15px; line-height: 1.7; color: var(--text);
+    }
+    .rag-meta {
+      margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08);
+      font-family: var(--mono); font-size: 11px; color: var(--muted);
+      display: flex; gap: 20px; flex-wrap: wrap;
+    }
+
+    /* ── Results ── */
+    .results-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 16px;
+    }
+    .results-header h2 {
+      font-size: 13px; font-family: var(--mono);
+      color: var(--muted); letter-spacing: 1px;
+    }
+    .results-header span {
+      font-family: var(--mono); font-size: 11px; color: var(--muted);
+    }
+
+    .result-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px; margin-bottom: 12px;
+      transition: all .2s; cursor: default;
+      animation: fadeUp .3s ease both;
+    }
+    @keyframes fadeUp {
+      from { opacity:0; transform: translateY(12px); }
+      to   { opacity:1; transform: translateY(0); }
+    }
+    .result-card:hover { border-color: rgba(0,229,255,.2); transform: translateY(-1px); }
+
+    .result-header {
+      display: flex; justify-content: space-between;
+      align-items: flex-start; gap: 12px; margin-bottom: 10px;
+    }
+    .result-title { font-size: 15px; font-weight: 700; }
+    .score-pill {
+      flex-shrink: 0; padding: 4px 10px; border-radius: 20px;
+      font-family: var(--mono); font-size: 11px; font-weight: 700;
+      border: 1px solid; white-space: nowrap;
+    }
+    .score-high  { color: #68d391; border-color: rgba(104,211,145,.3); background: rgba(104,211,145,.08); }
+    .score-mid   { color: var(--accent); border-color: rgba(0,229,255,.3); background: rgba(0,229,255,.06); }
+    .score-low   { color: var(--muted); border-color: var(--border); background: transparent; }
+
+    .result-text {
+      font-size: 13px; color: var(--muted); line-height: 1.65;
+      display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .result-footer {
+      display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;
+    }
+    .tag {
+      padding: 3px 8px; border-radius: 4px; font-size: 11px; font-family: var(--mono);
+      background: rgba(123,97,255,.1); border: 1px solid rgba(123,97,255,.2);
+      color: #a78bfa;
+    }
+    .tag-source {
+      background: rgba(0,229,255,.07); border-color: rgba(0,229,255,.15); color: var(--accent);
+    }
+
+    /* ── Rank badge ── */
+    .rank {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: rgba(255,255,255,.06); border: 1px solid var(--border);
+      display: inline-grid; place-items: center;
+      font-family: var(--mono); font-size: 10px; color: var(--muted);
+      flex-shrink: 0; margin-right: 4px;
+    }
+
+    /* ── Score bar ── */
+    .score-bar-wrap { margin-top: 10px; }
+    .score-bar-track {
+      height: 3px; background: var(--border); border-radius: 2px; overflow: hidden;
+    }
+    .score-bar-fill {
+      height: 100%; border-radius: 2px;
+      background: linear-gradient(90deg, var(--accent2), var(--accent));
+      transition: width .6s cubic-bezier(.34,1.56,.64,1);
+    }
+
+    /* ── Empty state ── */
+    .empty {
+      text-align: center; padding: 60px 0;
+      color: var(--muted); font-family: var(--mono); font-size: 13px;
+    }
+    .empty-icon { font-size: 40px; margin-bottom: 12px; opacity: .4; }
+
+    /* ── Responsive ── */
+    @media (max-width: 640px) {
+      .panel-grid { grid-template-columns: 1fr; }
+      .search-row { flex-wrap: wrap; }
+      .search-actions { width: 100%; justify-content: flex-end; }
+    }
+  </style>
+</head>
+<body>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <div class="wrapper">
+    <!-- Header -->
+    <header>
+      <div class="logo">
+        <div class="logo-icon">⟨V⟩</div>
+        VectorMind
+        <span class="badge">RAG v1.0</span>
+      </div>
+      <div class="header-status">
+        <div class="status-dot" id="statusDot"></div>
+        <span id="statusText">connecting…</span>
+      </div>
+    </header>
+
+    <!-- Hero -->
+    <div class="hero">
+      <h1>Semantic Search<br/>Meets RAG</h1>
+      <p>SentenceTransformers · FAISS · FastAPI · LLM-powered answers</p>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <button class="tab active" data-tab="search">🔍 Search</button>
+        <button class="tab" data-tab="rag">🤖 RAG Answer</button>
+        <button class="tab" data-tab="index">📦 Index</button>
+      </div>
+    </div>
+
+    <!-- Stats Bar -->
+    <div class="stats-bar">
+      <div class="stat">
+        <span class="stat-val" id="statDocs">—</span>
+        <span class="stat-label">documents indexed</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val" id="statModel">—</span>
+        <span class="stat-label">embedding model</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val" id="statLatency">—</span>
+        <span class="stat-label">last latency</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val" id="statResults">—</span>
+        <span class="stat-label">results returned</span>
+      </div>
+    </div>
+
+    <!-- ── Index Panel ── -->
+    <div class="index-panel" id="indexPanel">
+      <h3>// INDEX MANAGEMENT</h3>
+      <div class="panel-grid">
+        <div class="panel-action">
+          <h4>Load Sample Corpus</h4>
+          <p>Index built-in ag_news / synthetic docs</p>
+          <div class="sample-count-row">
+            <span class="meta-item"><label>Docs:</label></span>
+            <input type="number" id="sampleN" value="500" min="10" max="10000" style="width:90px;" />
+          </div>
+          <button class="btn btn-primary" onclick="loadSample()">
+            <span>Load Sample</span>
+          </button>
+        </div>
+        <div class="panel-action">
+          <h4>Index Custom Documents</h4>
+          <p>Paste JSON array of {title, text, topic?} objects</p>
+          <textarea id="customDocs" placeholder='[{"title":"Doc 1","text":"Your text here..."}]'></textarea>
+          <button class="btn btn-primary" onclick="indexCustom()">
+            <span>Index Documents</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Search Box ── -->
+    <div class="search-box" id="searchBox">
+      <div class="search-row">
+        <span class="search-icon">⟨/⟩</span>
+        <input type="text" id="queryInput"
+          placeholder="Ask anything — e.g. 'how does gradient descent work?'"
+          autocomplete="off" />
+      </div>
+      <div class="search-meta">
+        <div class="meta-item">
+          <label>TOP-K</label>
+          <input type="number" id="topK" value="5" min="1" max="20" />
+        </div>
+        <div class="meta-item">
+          <label>FILTER TOPIC</label>
+          <select id="topicFilter">
+            <option value="">Any</option>
+            <option>machine_learning</option>
+            <option>databases</option>
+            <option>software_engineering</option>
+            <option>data_science</option>
+            <option>cloud_computing</option>
+            <option>security</option>
+            <option>product_management</option>
+            <option>mathematics</option>
+            <option>World</option>
+            <option>Sports</option>
+            <option>Business</option>
+            <option>Science/Technology</option>
+          </select>
+        </div>
+        <div class="meta-item" id="openaiToggleWrap" style="display:none;">
+          <label>USE OPENAI</label>
+          <input type="checkbox" id="useOpenAI" />
+        </div>
+        <div class="search-actions">
+          <button class="btn btn-secondary" onclick="clearResults()">Clear</button>
+          <button class="btn btn-primary" id="searchBtn" onclick="doSearch()">
+            <span>Search</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── RAG Answer Block ── -->
+    <div class="rag-answer" id="ragAnswer" style="display:none;">
+      <div class="rag-answer-label">GENERATED ANSWER</div>
+      <div class="rag-text" id="ragText"></div>
+      <div class="rag-meta">
+        <span id="ragLLM"></span>
+        <span id="ragSources"></span>
+        <span id="ragLatency"></span>
+      </div>
+    </div>
+
+    <!-- ── Results ── -->
+    <div id="resultsWrap" style="display:none;">
+      <div class="results-header">
+        <h2>// RETRIEVAL RESULTS</h2>
+        <span id="resultsCount"></span>
+      </div>
+      <div id="resultsList"></div>
+    </div>
+
+    <div class="empty" id="emptyState">
+      <div class="empty-icon">◈</div>
+      <p>Start by loading a sample corpus in the Index tab,<br/>then search or ask a question.</p>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    /* ── State ── */
+    const API = '';   // same origin; change to http://localhost:8000 for dev
+    let currentTab = 'search';
+
+    /* ── Tab switching ── */
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        btn.classList.add('active');
+        currentTab = btn.dataset.tab;
+        document.getElementById('indexPanel').classList.toggle('active', currentTab === 'index');
+        document.getElementById('searchBox').style.display = currentTab === 'index' ? 'none' : '';
+        if (currentTab === 'rag') {
+          document.getElementById('openaiToggleWrap').style.display = '';
+          document.getElementById('searchBtn').querySelector('span').textContent = 'Ask';
+        } else {
+          document.getElementById('openaiToggleWrap').style.display = 'none';
+          document.getElementById('searchBtn').querySelector('span').textContent = 'Search';
+        }
+      });
+    });
+
+    /* ── Enter key ── */
+    document.getElementById('queryInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') doSearch();
+    });
+
+    /* ── Health check ── */
+    async function checkHealth() {
+      try {
+        const res = await fetch(`${API}/health`);
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        document.getElementById('statusDot').className = 'status-dot online';
+        document.getElementById('statusText').textContent = 'API online';
+        document.getElementById('statDocs').textContent = data.index_size.toLocaleString();
+        document.getElementById('statModel').textContent = data.model.replace('all-', '');
+      } catch {
+        document.getElementById('statusDot').className = 'status-dot';
+        document.getElementById('statusText').textContent = 'API offline';
+      }
+    }
+
+    /* ── Toast ── */
+    let toastTimer;
+    function showToast(msg, type = 'info') {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.className = `toast ${type} show`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+    }
+
+    /* ── Score styling ── */
+    function scoreClass(s) {
+      if (s >= 0.75) return 'score-high';
+      if (s >= 0.5)  return 'score-mid';
+      return 'score-low';
+    }
+
+    /* ── Render results ── */
+    function renderResults(results, query) {
+      const list = document.getElementById('resultsList');
+      list.innerHTML = '';
+      document.getElementById('resultsWrap').style.display = '';
+      document.getElementById('emptyState').style.display = 'none';
+      document.getElementById('resultsCount').textContent =
+        `${results.length} result${results.length !== 1 ? 's' : ''}`;
+      document.getElementById('statResults').textContent = results.length;
+
+      results.forEach((r, i) => {
+        const card = document.createElement('div');
+        card.className = 'result-card';
+        card.style.animationDelay = `${i * 60}ms`;
+        const pct = Math.round(r.score * 100);
+        card.innerHTML = `
+          <div class="result-header">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="rank">${i+1}</span>
+              <span class="result-title">${escHtml(r.title)}</span>
+            </div>
+            <span class="score-pill ${scoreClass(r.score)}">${pct}% match</span>
+          </div>
+          <div class="result-text">${escHtml(r.text)}</div>
+          <div class="score-bar-wrap">
+            <div class="score-bar-track">
+              <div class="score-bar-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+          <div class="result-footer">
+            ${r.topic  ? `<span class="tag">${escHtml(r.topic)}</span>` : ''}
+            ${r.source ? `<span class="tag tag-source">${escHtml(r.source)}</span>` : ''}
+          </div>`;
+        list.appendChild(card);
+      });
+    }
+
+    /* ── Search ── */
+    async function doSearch() {
+      const query = document.getElementById('queryInput').value.trim();
+      if (!query) { showToast('Enter a query first', 'error'); return; }
+
+      const topK   = parseInt(document.getElementById('topK').value) || 5;
+      const topic  = document.getElementById('topicFilter').value;
+      const filters = topic ? { topic } : null;
+      const btn    = document.getElementById('searchBtn');
+
+      btn.disabled = true;
+      btn.innerHTML = '<div class="spinner"></div>';
+
+      const t0 = performance.now();
+      try {
+        if (currentTab === 'rag') {
+          const useOpenAI = document.getElementById('useOpenAI').checked;
+          const res = await fetch(`${API}/rag`, {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ query, top_k: topK, use_openai: useOpenAI }),
+          });
+          if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || 'RAG failed');
+          }
+          const data = await res.json();
+          const ms = Math.round(performance.now() - t0);
+
+          document.getElementById('ragAnswer').style.display = '';
+          document.getElementById('ragText').textContent = data.answer;
+          document.getElementById('ragLLM').textContent = `LLM: ${data.llm_used}`;
+          document.getElementById('ragSources').textContent = `Sources: ${data.sources.length}`;
+          document.getElementById('ragLatency').textContent = `${ms} ms`;
+          document.getElementById('statLatency').textContent = ms + 'ms';
+          renderResults(data.sources, query);
+
+        } else {
+          const res = await fetch(`${API}/search`, {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ query, top_k: topK, filters }),
+          });
+          if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || 'Search failed');
+          }
+          const data = await res.json();
+          const ms = Math.round(performance.now() - t0);
+          document.getElementById('statLatency').textContent = ms + 'ms';
+          document.getElementById('ragAnswer').style.display = 'none';
+          renderResults(data.results, query);
+        }
+      } catch (e) {
+        showToast(e.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<span>${currentTab === 'rag' ? 'Ask' : 'Search'}</span>`;
+      }
+    }
+
+    /* ── Index sample corpus ── */
+    async function loadSample() {
+      const n = parseInt(document.getElementById('sampleN').value) || 500;
+      showToast(`Indexing ${n} sample documents…`, 'info');
+      try {
+        const res = await fetch(`${API}/index/sample?n=${n}&reset=true`, { method: 'POST' });
+        if (!res.ok) throw new Error((await res.json()).detail);
+        const data = await res.json();
+        showToast(data.message, 'success');
+        checkHealth();
+      } catch (e) { showToast(e.message, 'error'); }
+    }
+
+    /* ── Index custom docs ── */
+    async function indexCustom() {
+      const raw = document.getElementById('customDocs').value.trim();
+      if (!raw) { showToast('Paste some JSON first', 'error'); return; }
+      let docs;
+      try { docs = JSON.parse(raw); } catch { showToast('Invalid JSON', 'error'); return; }
+      if (!Array.isArray(docs)) { showToast('Must be a JSON array', 'error'); return; }
+      try {
+        const res = await fetch(`${API}/index`, {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ documents: docs }),
+        });
+        if (!res.ok) throw new Error((await res.json()).detail);
+        const data = await res.json();
+        showToast(data.message, 'success');
+        checkHealth();
+      } catch (e) { showToast(e.message, 'error'); }
+    }
+
+    /* ── Clear ── */
+    function clearResults() {
+      document.getElementById('resultsList').innerHTML = '';
+      document.getElementById('resultsWrap').style.display = 'none';
+      document.getElementById('ragAnswer').style.display = 'none';
+      document.getElementById('emptyState').style.display = '';
+      document.getElementById('queryInput').value = '';
+      document.getElementById('statResults').textContent = '—';
+      document.getElementById('statLatency').textContent = '—';
+    }
+
+    /* ── Utils ── */
+    function escHtml(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    /* ── Boot ── */
+    checkHealth();
+    setInterval(checkHealth, 15000);
+  </script>
+</body>
+</html>
