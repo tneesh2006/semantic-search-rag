@@ -246,18 +246,7 @@ Sample output:
 
 ---
 
-## Resume Bullet Points
 
-Copy these directly into your resume:
-
-- **Built a full-stack semantic search & RAG system** using SentenceTransformers (`all-MiniLM-L6-v2`), FAISS, and FastAPI, capable of indexing 10K+ documents with sub-10ms query latency
-- **Implemented dual FAISS indexing strategies** (IndexFlatIP for exact search, IndexIVFFlat for approximate search at 100K+ scale), with configurable nlist/nprobe trade-offs documented in code
-- **Designed a RAG pipeline** that retrieves top-K documents via cosine similarity and synthesises answers using an OpenAI GPT-3.5 backend with a deterministic extractive fallback
-- **Added SHA-256 keyed disk-based embedding cache** eliminating redundant model inference, reducing repeat indexing time by up to 90%
-- **Evaluated retrieval quality** with Precision@K, Recall@K, MAP, and MRR metrics; achieved P@5 > 0.70 on domain-filtered synthetic corpus
-- **Delivered metadata filtering, structured logging, and modular architecture** following SOLID principles with full Pydantic v2 schema validation
-
----
 
 ## Tech Stack
 
