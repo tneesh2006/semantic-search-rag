@@ -1,9 +1,6 @@
 # VectorMind — Embedding-Based Semantic Search with RAG
 
-> A production-ready semantic search and Retrieval-Augmented Generation (RAG) system built with SentenceTransformers, FAISS, and FastAPI. Designed for internship-level portfolios targeting companies like Notion, Slack, and LinkedIn.
-
----
-
+> A production-ready semantic search and Retrieval-Augmented Generation (RAG) system built with SentenceTransformers, FAISS, and FastAPI. 
 ## Architecture
 
 ```
